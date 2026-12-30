@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>صحنات: حاسبة سعرات الأكل السوري</title>
+<meta name="description" content="صحنات: حاسبة السعرات الحرارية والبروتين للأكلات السورية والعربية.">
+<meta name="claude:search" content="حاسبة سعرات حرارية وبروتين لأكلات سورية وعربية. يختار المستخدم الأكلة وعدد الحصص ويرى مجموع وجبته. الأرقام تقديرية.">
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f1;--card:#fff;--ink:#1d2b22;--soft:#56685c;--line:#d5ded4;--green:#2f6b45;--on:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131a15;--card:#1c251f;--ink:#e8efe8;--soft:#a3b3a7;--line:#334036;--green:#8fcea3;--on:#10200f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131a15;--card:#1c251f;--ink:#e8efe8;--soft:#a3b3a7;--line:#334036;--green:#8fcea3;--on:#10200f}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,Tahoma,sans-serif}
+main{max-width:520px;margin:auto;padding:16px}
+h1{margin:0;font-size:2rem;color:var(--green)}
+h2{font-size:1.15rem;margin:24px 0 8px}
+p{margin:4px 0;color:var(--soft)}
+.total{display:flex;gap:24px;background:var(--green);color:var(--on);border-radius:999px 999px 24px 24px;padding:20px;justify-content:center;text-align:center;margin:16px 0}
+.total b{display:block;font-size:2.4rem;line-height:1.1}
+select,input,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+label{display:block;margin-top:10px}
+#add{background:var(--green);color:var(--on);font-weight:700;margin-top:12px;border:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+ul{list-style:none;padding:0;margin:0}
+li button{width:auto;padding:4px 12px}
+#tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 0}
+#tabs button{width:auto;white-space:nowrap;border-radius:99px;padding:4px 14px}
+button[aria-pressed=true]{background:var(--green);color:var(--on);border-color:var(--green)}
+#foods{max-height:320px;overflow-y:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+#foods button{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0}
+#foods small{display:block;opacity:.75}
+#foods p{padding:12px}
+</style>
+</head>
+<body>
+<main>
+<button type="button" id="lang" style="width:auto;border-radius:99px;padding:4px 16px">English</button>
+<h1>صحنك</h1>
+<p>احسب السعرات والبروتين من أكلك اليومي</p>
+<div class="total" aria-live="polite"><div><b id="k">0</b>سعرة</div><div><b id="pr">0</b>غ بروتين</div></div>
+<div id="cam"><label for="photo">📷 صوّر أكلك أو ارفع صورة</label><input id="photo" type="file" accept="image/*"><img id="shot" alt="صورة الطبق" hidden style="max-width:100%;border-radius:14px;margin-top:8px"><p id="msg" aria-live="polite">ارفع صورة طبقك، ثم اختر أكلاته من القائمة. الحساب التلقائي من الصورة غير متاح حالياً.</p></div>
+<h2>قائمة الأكلات</h2>
+<input id="q" type="search" placeholder="ابحث عن أكلة" aria-label="ابحث عن أكلة">
+<div id="tabs"></div>
+<div id="foods"></div>
+<select id="food" hidden></select>
+<label for="qty">عدد الحصص</label><input id="qty" type="number" min="0.25" step="0.25" value="1" inputmode="decimal">
+<p id="preview"></p>
+<button id="add">أضف إلى وجبتي</button>
+<h2>وجبتي</h2>
+<ul id="list"></ul>
+<p style="margin-top:24px">الأرقام تقديرية لأغراض التجربة، وتختلف حسب الوصفة وكمية الزيت والسمن.</p>
+</main>
+<script>
+// الاسم، الحصة، سعرات، بروتين (تقديرات تحتاج تدقيقاً)
+const F=[
+["رغيف خبز عربي","90 غ",250,8],["رز مطبوخ","كوب",205,4],["برغل مطبوخ","كوب",150,6],
+["مجدرة","صحن 300 غ",450,15],["فتة حمص","صحن 300 غ",550,19],["حمص بطحينة","100 غ",230,8],
+["فول مدمس بالزيت","صحن 250 غ",330,17],["فلافل","4 حبات",230,9],["تبولة","صحن 200 غ",220,4],
+["فتوش","صحن 250 غ",200,4],["متبل","100 غ",150,4],["شوربة عدس","وعاء 300 مل",220,11],
+["كبة مقلية","حبتان",360,16],["كبة لبنية","صحن 350 غ",520,27],["ورق عنب","8 حبات",260,7],
+["كوسا محشي","3 حبات",420,18],["ملوخية بالدجاج (دون رز)","صحن",320,30],["يبرق باللحمة","10 حبات",400,18],
+["شيش طاووق","150 غ",250,40],["صدر دجاج مشوي","150 غ",245,46],["كباب","150 غ",400,26],
+["شاورما دجاج (سندويشة)","حبة",480,28],["بيض مسلوق","حبة",78,6],["لبنة","ملعقتان",70,3],
+["لبن زبادي","كوب",150,9],["جبنة بيضاء","50 غ",150,9],["زيت زيتون","ملعقة كبيرة",120,0],
+["تمر","3 حبات",200,2],["موز","حبة",105,1],["بقلاوة","قطعتان",250,4],["عسل","ملعقة كبيرة",64,0]];
+const $=id=>document.getElementById(id);
+const AR=F.map(f=>f.slice()),EN=[["Arabic bread loaf", "90 g"], ["Cooked rice", "1 cup"], ["Cooked bulgur", "1 cup"], ["Mujadara", "300 g plate"], ["Hummus fatteh", "300 g plate"], ["Hummus", "100 g"], ["Ful medames with oil", "250 g plate"], ["Falafel", "4 pieces"], ["Tabbouleh", "200 g plate"], ["Fattoush", "250 g plate"], ["Mutabbal", "100 g"], ["Lentil soup", "300 ml bowl"], ["Fried kibbeh", "2 pieces"], ["Kibbeh in yogurt", "350 g plate"], ["Stuffed grape leaves", "8 pieces"], ["Stuffed zucchini", "3 pieces"], ["Molokhia with chicken (no rice)", "1 plate"], ["Yabraq with meat", "10 pieces"], ["Shish tawook", "150 g"], ["Grilled chicken breast", "150 g"], ["Kebab", "150 g"], ["Chicken shawarma sandwich", "1"], ["Boiled egg", "1"], ["Labneh", "2 tbsp"], ["Yogurt", "1 cup"], ["White cheese", "50 g"], ["Olive oil", "1 tbsp"], ["Dates", "3 pieces"], ["Banana", "1"], ["Baklava", "2 pieces"], ["Honey", "1 tbsp"]];
+let L='ar';
+const T=(a,e)=>L==='ar'?a:e;
+let meal=[];
+try{meal=JSON.parse(localStorage.getItem('meal'))||[]}catch(e){}
+F.forEach((f,i)=>$('food').add(new Option(f[0]+" ("+f[1]+")",i)));
+const C={"خبز وحبوب":[0,1,2],"أطباق رئيسية":[3,4,12,13,14,15,16,17],"مقبلات وسلطات":[5,6,7,8,9,10,11],"لحوم ودجاج":[18,19,20,21],"ألبان وبيض":[22,23,24,25],"حلو وفواكه وإضافات":[26,27,28,29,30]};
+let cat="الكل";
+function menu(){
+ const t=$('q').value.trim(),box=$('foods');box.textContent='';
+ F.forEach((f,i)=>{
+  if(!f[0].toLowerCase().includes(t.toLowerCase())||(cat!=="الكل"&&!C[cat].includes(i)))return;
+  const b=document.createElement('button'),n=document.createElement('span'),d=document.createElement('small'),k=document.createElement('span');
+  n.textContent=f[0];d.textContent=f[1]+T("، ",", ")+f[3]+T(" غ بروتين"," g protein");n.append(d);k.textContent=f[2]+T(" سعرة"," kcal");b.append(n,k);
+  b.setAttribute('aria-pressed',$('food').value==i);
+  b.onclick=()=>{const y=box.scrollTop;$('food').value=i;preview();menu();box.scrollTop=y};box.append(b)});
+ if(!box.children.length)box.innerHTML=T('<p>لا توجد أكلة بهذا الاسم.</p>','<p>No dish found.</p>');
+}
+["الكل",...Object.keys(C)].forEach(c=>{const b=document.createElement('button');b.textContent=c;b.dataset.c=c;b.setAttribute('aria-pressed',c===cat);
+ b.onclick=()=>{cat=c;[...$('tabs').children].forEach(x=>x.setAttribute('aria-pressed',x===b));menu()};$('tabs').append(b)});
+$('q').oninput=menu;
+function preview(){const f=F[$('food').value],q=+$('qty').value||0;$('preview').textContent=f[0]+": "+Math.round(f[2]*q)+T(" سعرة، "," kcal, ")+Math.round(f[3]*q)+T(" غ بروتين"," g protein")}
+function draw(){
+ let k=0,p=0;$('list').textContent='';
+ meal.forEach((m,i)=>{const f=Array.isArray(m[0])?m[0]:F[m[0]];if(!f)return;k+=f[2]*m[1];p+=f[3]*m[1];
+  const li=document.createElement('li'),s=document.createElement('span'),b=document.createElement('button');
+  s.textContent=f[0]+" × "+m[1];b.textContent=T("حذف","Remove");b.onclick=()=>{meal.splice(i,1);draw()};li.append(s,b);$('list').append(li)});
+ if(!meal.length)$('list').innerHTML=T('<li>اختر أكلة وأضفها لترى المجموع.</li>','<li>Add a dish to see your total.</li>');
+ $('k').textContent=Math.round(k);$('pr').textContent=Math.round(p);
+ try{localStorage.setItem('meal',JSON.stringify(meal))}catch(e){}
+}
+$('food').onchange=$('qty').oninput=preview;
+$('add').onclick=()=>{const q=+$('qty').value;if(q>0){meal.push([+$('food').value,q]);draw()}};
+preview();draw();menu();
+function setLang(l){
+ L=l;document.documentElement.lang=l;document.documentElement.dir=T('rtl','ltr');
+ F.forEach((f,i)=>{const n=l==='ar'?AR[i]:EN[i];f[0]=n[0];f[1]=n[1]});
+ [["h1", "صحنك", "Sahnak"], ["h1+p", "احسب السعرات والبروتين من أكلك اليومي", "Count calories and protein in your meals"], ["label[for=photo]", "📷 صوّر أكلك أو ارفع صورة", "📷 Upload a food photo"], ["#msg", "ارفع صورة طبقك، ثم اختر أكلاته من القائمة.", "Upload your plate photo, then pick its dishes from the list."], ["label[for=qty]", "عدد الحصص", "Servings"], ["#add", "أضف إلى وجبتي", "Add to my meal"], ["main>p:last-of-type", "الأرقام تقديرية وتختلف حسب الوصفة.", "Values are estimates and vary by recipe."]].forEach(p=>document.querySelector(p[0]).textContent=T(p[1],p[2]));
+ const h=document.querySelectorAll('h2');h[0].textContent=T('قائمة الأكلات','Food list');h[1].textContent=T('وجبتي','My meal');
+ $('k').nextSibling.textContent=T('سعرة','calories');$('pr').nextSibling.textContent=T('غ بروتين','g protein');
+ $('q').placeholder=T('ابحث عن أكلة','Search for a dish');
+ const N={"الكل": "All", "خبز وحبوب": "Bread & grains", "أطباق رئيسية": "Main dishes", "مقبلات وسلطات": "Mezze & salads", "لحوم ودجاج": "Meat & chicken", "ألبان وبيض": "Dairy & eggs", "حلو وفواكه وإضافات": "Sweets & extras"};
+ [...$('tabs').children].forEach(b=>b.textContent=T(b.dataset.c,N[b.dataset.c]));
+ $('foods').style.direction=T('rtl','ltr');
+ $('lang').textContent=T('English','العربية');
+ try{localStorage.setItem('lang',l)}catch(e){}
+ preview();draw();menu();
+}
+$('lang').onclick=()=>setLang(T('en','ar'));
+try{if(localStorage.getItem('lang')==='en')setLang('en')}catch(e){}
+$('photo').onchange=()=>{const file=$('photo').files[0];if(!file)return;$('shot').src=URL.createObjectURL(file);$('shot').hidden=false;$('msg').textContent="اختر من القائمة الأكلات الموجودة في الصورة."};
+(async()=>{
+ const sample=window.claude?await window.claude.use("sample"):null;
+ if(!sample||!(await sample.limits()).images)return;
+ $('msg').textContent="تقدير الذكاء الاصطناعي قد يخطئ، فتأكد من الأكلة والكمية.";
+ $('photo').onchange=async()=>{
+  const file=$('photo').files[0];if(!file)return;
+  $('shot').src=URL.createObjectURL(file);$('shot').hidden=false;
+  $('msg').textContent="جارٍ التعرف على الأكل…";$('photo').disabled=true;
+  try{
+   const r=await sample.json('حدد كل الأطعمة الظاهرة في الصورة، ومنها الإضافات كالعسل والزيت. أعد JSON فقط: [{"name":"اسم عربي","portion":"وصف الحصة","kcal":رقم,"protein":رقم,"qty":عدد الحصص}]. القيم لحصة واحدة. إن لم يوجد طعام أعد [].',{images:[file]});
+   const ok=(Array.isArray(r)?r:[]).filter(x=>x.name&&x.kcal>=0&&x.protein>=0&&x.qty>0);
+   ok.forEach(x=>meal.push([[String(x.name),String(x.portion),+x.kcal,+x.protein],+x.qty]));draw();
+   $('msg').textContent=ok.length?"أضيف إلى وجبتي. راجع النتيجة واحذف الخطأ.":"لم أتعرف على طعام في الصورة.";
+  }catch(e){$('msg').textContent="تعذر تحليل الصورة. حاول مرة أخرى أو اختر الأكلة يدوياً."}
+  $('photo').disabled=false;$('photo').value='';
+ };
+})();
+</script>
+</body>
+</html>
